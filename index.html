@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1628">
+  <title>Lombok Surf</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Header -->
+  <header class="header" role="banner">
+    <div class="header-left">
+      <span class="header-title">LOMBOK SURF</span>
+      <span class="header-sunrise">
+        <svg class="icon-sunrise" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 18a5 5 0 0 0-10 0"/>
+          <line x1="12" y1="2" x2="12" y2="9"/>
+          <line x1="4.22" y1="10.22" x2="5.64" y2="11.64"/>
+          <line x1="1" y1="18" x2="3" y2="18"/>
+          <line x1="21" y1="18" x2="23" y2="18"/>
+          <line x1="18.36" y1="11.64" x2="19.78" y2="10.22"/>
+          <line x1="23" y1="22" x2="1" y2="22"/>
+          <polyline points="8 6 12 2 16 6"/>
+        </svg>
+        <span id="sunrise-time">—</span>
+      </span>
+    </div>
+    <div class="header-right">
+      <button id="refresh-btn" class="icon-btn" aria-label="Refresh data">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Date Pills -->
+  <nav class="date-pills-wrap" aria-label="Date selection">
+    <div id="date-pills" class="date-pills"></div>
+  </nav>
+
+  <!-- Error Banner -->
+  <div id="error-banner" class="error-banner hidden" role="alert">
+    <span class="error-message"></span>
+    <button class="error-retry">Retry</button>
+  </div>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero Card -->
+    <section id="hero" class="hero" aria-label="Best spot"></section>
+
+    <!-- Spot List -->
+    <section id="spot-list" class="spot-list" aria-label="All surf spots"></section>
+
+    <!-- Last Updated -->
+    <div class="last-updated">
+      <span id="last-updated"></span>
+    </div>
+  </main>
+
+  <!-- Share Button -->
+  <div class="share-bar">
+    <button id="share-btn" class="share-btn" aria-label="Share conditions">
+      Share Conditions
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Detail Overlay -->
+  <div id="detail-backdrop" class="detail-backdrop"></div>
+  <div id="detail-overlay" class="detail-overlay" role="dialog" aria-label="Spot details">
+    <div class="detail-handle" role="button" tabindex="0" aria-label="Close details">
+      <div class="detail-handle-bar"></div>
+    </div>
+    <div id="detail-content" class="detail-content"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

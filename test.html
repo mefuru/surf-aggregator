@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Surf Aggregator Tests</title>
+  <style>
+    body { font-family: monospace; background: #0a1628; color: #e8edf4; padding: 24px; }
+    .pass { color: #00e676; }
+    .fail { color: #ff8a65; }
+    h2 { color: #00bcd4; margin-top: 24px; border-bottom: 1px solid #1a2742; padding-bottom: 8px; }
+    .summary { margin-top: 24px; padding: 16px; border-radius: 8px; font-size: 1.1rem; font-weight: bold; }
+    .summary.all-pass { background: #00e67618; color: #00e676; }
+    .summary.has-fail { background: #ff8a6518; color: #ff8a65; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Surf Aggregator — Test Suite</h1>
+  <div id="output"></div>
+  <div id="summary"></div>
+
+  <script type="module">
+    import { degreeToCompass, angularDiff, classifyWind, swellTrend, safeNum, isAngleInRange } from './js/utils.js';
+    import { computeVerdict, scoreToVerdict, getVerdictColor } from './js/verdict.js';
+    import { predictTide, getHourlyTides } from './js/tides.js';
+    import { SPOTS, validateSpotConfig } from './js/spots.js';
+
+    const output = document.getElementById('output');
+    let passed = 0;
+    let failed = 0;
+    let currentSection = '';
+
+    function section(name) {
+      currentSection = name;
+      const h = document.createElement('h2');
+      h.textContent = name;
+      output.appendChild(h);
+    }
+
+    function assert(condition, message) {
+      const el = document.createElement('div');
+      if (condition) {
+        passed++;
+        el.className = 'pass';
+        el.textContent = `✓ ${message}`;
+      } else {
+        failed++;
+        el.className = 'fail';
+        el.textContent = `✗ ${message}`;
+      }
+      output.appendChild(el);
+    }
+
+    function assertApprox(actual, expected, tolerance, message) {
+      assert(Math.abs(actual - expected) <= tolerance, `${message} (got ${actual}, expected ~${expected})`);
+    }
+
+    // ============ P0 Tests ============
+
+    // --- Wind Classification ---
+    section('Wind Classification (P0)');
+
+    assert(classifyWind(0, 3, 180) === 'glassy', 'Light wind (<5 km/h) = glassy');
+    assert(classifyWind(0, 15, 180) === 'offshore', 'Wind from N on S-facing spot = offshore');
+    assert(classifyWind(45, 15, 180) === 'cross-offshore', 'NE wind on S-facing = cross-offshore');
+    assert(classifyWind(90, 15, 180) === 'cross', 'E wind on S-facing = cross');
+    assert(classifyWind(135, 15, 180) === 'cross-onshore', 'SE wind on S-facing = cross-onshore');
+    assert(classifyWind(180, 15, 180) === 'onshore', 'S wind on S-facing = onshore');
+
+    // --- Angular Difference ---
+    section('Angular Difference (P0)');
+
+    assert(angularDiff(0, 0) === 0, '0° vs 0° = 0°');
+    assert(angularDiff(0, 180) === 180, '0° vs 180° = 180°');
+    assert(angularDiff(350, 10) === 20, '350° vs 10° = 20° (wrap-around)');
+    assert(angularDiff(10, 350) === 20, '10° vs 350° = 20° (wrap-around reverse)');
+    assert(angularDiff(90, 270) === 180, '90° vs 270° = 180°');
+    assertApprox(angularDiff(45, 315), 90, 0.01, '45° vs 315° = 90°');
+
+    // --- Verdict: EPIC conditions ---
+    section('Verdict Algorithm (P0)');
+
+    const epicSpot = SPOTS.find(s => s.id === 'desert-point');
+    const epicResult = computeVerdict(epicSpot, {
+      swellHeight: 1.5,
+      swellPeriod: 15,
+      swellDirection: 205,
+      windSpeed: 3,
+      windDirection: 45,
+    }, { height: 1.2, state: 'rising' });
+
+    assert(epicResult.verdict === 'EPIC' || epicResult.verdict === 'FIRING',
+      `Perfect conditions at Desert Point → ${epicResult.verdict} (score: ${epicResult.score})`);
+    assert(epicResult.score >= 80, `Score should be ≥80, got ${epicResult.score}`);
+
+    // --- Verdict: FLAT override ---
+    const flatResult = computeVerdict(epicSpot, {
+      swellHeight: 0.2,
+      swellPeriod: 6,
+      swellDirection: 200,
+      windSpeed: 3,
+      windDirection: 0,
+    }, { height: 1.2, state: 'slack' });
+
+    assert(flatResult.verdict === 'FLAT', `Below min swell → FLAT (got ${flatResult.verdict})`);
+    assert(flatResult.flatOverride === true, 'FLAT override flag set');
+
+    // --- Verdict: Dangerous reef tide cap ---
+    const dangerResult = computeVerdict(epicSpot, {
+      swellHeight: 1.5,
+      swellPeriod: 14,
+      swellDirection: 205,
+      windSpeed: 5,
+      windDirection: 30,
+    }, { height: 0.2, state: 'falling' });
+
+    assert(dangerResult.verdict === 'POOR', `Low tide on reef → capped at POOR (got ${dangerResult.verdict})`);
+    assert(dangerResult.cappedByTide === true, 'Tide cap flag set');
+
+    // --- Verdict: NaN safety ---
+    const nanResult = computeVerdict(epicSpot, {
+      swellHeight: NaN,
+      swellPeriod: undefined,
+      swellDirection: null,
+      windSpeed: 'abc',
+      windDirection: NaN,
+    }, { height: 1.0, state: 'slack' });
+
+    assert(nanResult.verdict === 'FLAT', `NaN inputs → FLAT (got ${nanResult.verdict}), no crash`);
+
+    // --- Tide prediction ---
+    section('Tide Prediction (P0)');
+
+    const testDate = new Date('2024-06-15T12:00:00Z');
+    const tide = predictTide(testDate);
+    assert(tide !== null, 'Tide returns non-null');
+    assert(typeof tide.height === 'number', `Tide height is number: ${tide.height}`);
+    assert(tide.height >= 0 && tide.height <= 3.0, `Tide height in range 0-3m: ${tide.height}`);
+    assert(['rising', 'falling', 'slack', 'unknown'].includes(tide.state), `Tide state valid: ${tide.state}`);
+
+    // Verify tidal variation over a day
+    const hourlyTides = getHourlyTides('2024-06-15');
+    const heights = hourlyTides.map(t => t.height);
+    const tideRange = Math.max(...heights) - Math.min(...heights);
+    assert(tideRange > 0.3, `Tidal range over day > 0.3m: ${tideRange.toFixed(2)}m`);
+    assert(tideRange < 3.0, `Tidal range reasonable < 3m: ${tideRange.toFixed(2)}m`);
+
+    // --- Swell Trend ---
+    section('Swell Trend (P0)');
+
+    assert(swellTrend(1.0, 1.5) === 'building', 'Rising swell = building');
+    assert(swellTrend(1.5, 1.0) === 'fading', 'Dropping swell = fading');
+    assert(swellTrend(1.0, 1.1) === 'steady', 'Small change = steady');
+    assert(swellTrend(null, 1.0) === 'steady', 'Null current = steady');
+
+    // ============ P1 Tests ============
+
+    // --- Compass Points ---
+    section('Compass Conversion (P1)');
+
+    const compassTests = [
+      [0, 'N'], [22.5, 'NNE'], [45, 'NE'], [67.5, 'ENE'],
+      [90, 'E'], [112.5, 'ESE'], [135, 'SE'], [157.5, 'SSE'],
+      [180, 'S'], [202.5, 'SSW'], [225, 'SW'], [247.5, 'WSW'],
+      [270, 'W'], [292.5, 'WNW'], [315, 'NW'], [337.5, 'NNW'],
+    ];
+
+    for (const [deg, expected] of compassTests) {
+      assert(degreeToCompass(deg) === expected, `${deg}° → ${expected} (got ${degreeToCompass(deg)})`);
+    }
+
+    assert(degreeToCompass(360) === 'N', '360° → N');
+    assert(degreeToCompass(null) === '—', 'null → —');
+    assert(degreeToCompass(NaN) === '—', 'NaN → —');
+
+    // --- All 6 verdict labels achievable ---
+    section('Verdict Labels (P1)');
+
+    const verdictLabels = ['EPIC', 'FIRING', 'GOOD', 'FAIR', 'POOR', 'FLAT'];
+    const testScores = [95, 85, 70, 50, 30, 10];
+
+    for (let i = 0; i < verdictLabels.length; i++) {
+      assert(scoreToVerdict(testScores[i]) === verdictLabels[i],
+        `Score ${testScores[i]} → ${verdictLabels[i]} (got ${scoreToVerdict(testScores[i])})`);
+    }
+
+    // --- Verdict colors ---
+    section('Verdict Colors (P1)');
+
+    for (const label of verdictLabels) {
+      const color = getVerdictColor(label);
+      assert(color && color.startsWith('#'), `${label} has valid color: ${color}`);
+    }
+
+    // --- safeNum ---
+    section('Safe Number (P1)');
+
+    assert(safeNum(42) === 42, 'Normal number passes through');
+    assert(safeNum(NaN) === 0, 'NaN → 0');
+    assert(safeNum(undefined) === 0, 'undefined → 0');
+    assert(safeNum('abc') === 0, 'String → 0');
+    assert(safeNum(null, 5) === 0, 'null → 0 (Number(null) is 0)');
+    assert(safeNum(Infinity) === 0, 'Infinity → 0');
+    assert(safeNum('3.14') === 3.14, 'Numeric string → number');
+
+    // --- Spot validation ---
+    section('Spot Config (P1)');
+
+    assert(SPOTS.length === 9, `9 spots configured (got ${SPOTS.length})`);
+
+    try {
+      validateSpotConfig();
+      assert(true, 'Spot config validation passes');
+    } catch (e) {
+      assert(false, `Spot config validation failed: ${e.message}`);
+    }
+
+    for (const spot of SPOTS) {
+      assert(spot.id && spot.name && spot.lat && spot.lon, `${spot.name} has required fields`);
+    }
+
+    // --- Angle in range ---
+    section('Angle Range (P1)');
+
+    assert(isAngleInRange(200, 190, 220) === true, '200° in [190, 220]');
+    assert(isAngleInRange(180, 190, 220) === false, '180° not in [190, 220]');
+    assert(isAngleInRange(10, 350, 30) === true, '10° in [350, 30] (wrap)');
+    assert(isAngleInRange(340, 350, 30) === false, '340° not in [350, 30] (wrap)');
+
+    // ============ Summary ============
+    const summaryEl = document.getElementById('summary');
+    const total = passed + failed;
+    summaryEl.textContent = `${passed}/${total} tests passed${failed > 0 ? ` — ${failed} failed` : ''}`;
+    summaryEl.className = `summary ${failed > 0 ? 'has-fail' : 'all-pass'}`;
+
+    console.log(`Tests: ${passed}/${total} passed, ${failed} failed`);
+  </script>
+</body>
+</html>
